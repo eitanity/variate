@@ -1,8 +1,8 @@
 # `make ci` runs the every-push checks, `make weekly` the weekly set.
 # The workflows call these targets. Tool versions are pinned here.
 
-GOLANGCI_LINT_VERSION := v2.14.0
-GOIMPORTS_VERSION     := v0.52.0
+GOLANGCI_LINT_VERSION := v2.15.0
+GOIMPORTS_VERSION     := v0.53.0
 GOVULNCHECK_VERSION   := latest
 TINYGO_VERSION        := 0.44.0
 BIN                   := $(abspath bin)
