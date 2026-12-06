@@ -531,9 +531,13 @@ func (rep *Report) boundsAt(x float64) (lo, hi float64) { return BoundsAt(rep.Tr
 // above x, for both curves: a total of at least x rounds up to at least
 // that point, and a total that rounds down to at least that point is
 // at least x. Below the first point the upper bound is then the
-// probability of a non-empty period, not one.
+// probability of a non-empty period, not one; a negative x reads as 0,
+// an infinite one as the last point, and a NaN one gives NaN bounds.
 func BoundsAt(b variate.Bounds, x float64) (lo, hi float64) {
-	k := min(int(math.Ceil(x/b.H)), len(b.Lower)-1)
+	if math.IsNaN(x) {
+		return math.NaN(), math.NaN()
+	}
+	k := int(min(math.Ceil(max(x, 0)/b.H), float64(len(b.Lower)-1)))
 	return b.Lower[k], b.Upper[k]
 }
 

@@ -81,13 +81,20 @@ func (b Bounds) LayerMean(y Layer) (lo, hi float64) {
 // LayerBoundsAt reads a bracket on the layer's payout at x from the
 // total's bracket: the payout reaches x when the total reaches the
 // attachment plus x over the share, and never exceeds the share times
-// the limit.
+// the limit. A negative x, or total, reads as 0, an infinite one as the
+// lattice's last point, and a NaN one gives NaN bounds.
 func LayerBoundsAt(b Bounds, y Layer, x float64) (lo, hi float64) {
+	if math.IsNaN(x) {
+		return math.NaN(), math.NaN()
+	}
 	y = y.normalised()
 	if x > y.Share*y.Limit {
 		return 0, 0
 	}
-	t := y.Attachment + x/y.Share
-	k := min(int(math.Ceil(t/b.H)), len(b.Lower)-1)
+	t := y.Attachment + max(x, 0)/y.Share
+	if math.IsNaN(t) {
+		return math.NaN(), math.NaN()
+	}
+	k := int(min(math.Ceil(max(t, 0)/b.H), float64(len(b.Lower)-1)))
 	return b.Lower[k], b.Upper[k]
 }
