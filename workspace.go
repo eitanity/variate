@@ -71,6 +71,7 @@ type Workspace struct {
 	anyOneIn      bool
 	whenN         int64
 	whenGN        []int64
+	whenBlocks    int64 // the full blocks in whenN
 	whenPartsTmpl []WhenPart
 	whenScratch   condSums
 	lastUnmet     string
@@ -106,11 +107,11 @@ func (m *Compiled) NewWorkspace(cfg Config) (*Workspace, error) {
 	w.planBinding = "plan: " + crit + " " + driver
 	w.unmet = make([]string, 0, len(w.rows))
 	w.result.Unmet = make([]string, 0, len(w.rows))
-	w.block = blockPeriods(cfg, w.l.width)
 	horizon := cfg.Periods
 	if horizon == 0 {
 		horizon = m.crit.maxPeriods
 	}
+	w.block = blockPeriods(cfg, w.l.width, horizon)
 	tasks := (horizon + w.block - 1) / w.block
 	w.lines = timelines(m, cfg, tasks)
 	if w.started {
@@ -764,17 +765,14 @@ func (w *Workspace) Close() {
 }
 
 // blockPeriods is the periods per task: the setting, else the default,
-// which a fixed run lowers so that it has at least twice minBlocks
-// blocks where it can, since a model with delays estimates its error
-// from them, and which a wide row lowers so that a slot's rows hold at
-// most maxSlotValues values.
-func blockPeriods(cfg Config, width int) int64 {
+// which a run of at most periods lowers so that it has at least twice
+// minBlocks blocks where it can, since a model with delays estimates
+// its error from them, and which a wide row lowers so that a slot's
+// rows hold at most maxSlotValues values.
+func blockPeriods(cfg Config, width int, periods int64) int64 {
 	block := max(int64(cfg.BlockPeriods), 0)
 	if block == 0 {
-		block = defaultBlockPeriods
-		if cfg.Periods > 0 {
-			block = min(block, max(cfg.Periods/(2*minBlocks), 1))
-		}
+		block = min(defaultBlockPeriods, max(periods/(2*minBlocks), 1))
 		block = min(block, maxSlotValues/int64(max(width, 1)))
 	}
 	return max(block, 1)
@@ -823,8 +821,8 @@ func (w *Workspace) Timelines() int { return int(w.lines) }
 func (w *Workspace) BlockPeriods() int64 { return w.block }
 
 // runLength is a run's tasks and the rows they fold: the periods, cut
-// into blocks, or a started run's repeats, a task each; an adaptive run
-// takes the cap and stops early.
+// into blocks, the last cut short, or a started run's repeats, a task
+// each; an adaptive run takes the cap and stops early.
 func (w *Workspace) runLength() (tasks, rows int64) {
 	switch {
 	case w.started && w.adaptive:
@@ -832,8 +830,7 @@ func (w *Workspace) runLength() (tasks, rows int64) {
 	case w.started:
 		return w.cfg.Repeats, w.cfg.Repeats
 	case w.adaptive:
-		tasks = (w.m.crit.maxPeriods + w.block - 1) / w.block
-		return tasks, tasks * w.block
+		return (w.m.crit.maxPeriods + w.block - 1) / w.block, w.m.crit.maxPeriods
 	}
 	return (w.cfg.Periods + w.block - 1) / w.block, w.cfg.Periods
 }

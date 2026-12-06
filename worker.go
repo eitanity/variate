@@ -362,12 +362,13 @@ func (w *Workspace) endRun(stop int64) {
 }
 
 // rowsBefore is the rows of the result the first n tasks fold: their
-// periods, or in a started run one horizon row per repeat.
+// periods, the last task's cut at the horizon, or in a started run one
+// horizon row per repeat.
 func (w *Workspace) rowsBefore(n int64) int64 {
 	if w.started {
 		return n
 	}
-	return n * w.block
+	return min(n*w.block, w.horizon)
 }
 
 // mergeBatchHists adds every worker's histogram set of one parity into the

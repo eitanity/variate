@@ -244,7 +244,7 @@ func (w *Workspace) whenBytes() (slotB, globalB int64) {
 
 // resetWhen empties the conditions' sums and kept rows before a run.
 func (w *Workspace) resetWhen() {
-	w.whenN = 0
+	w.whenN, w.whenBlocks = 0, 0
 	clear(w.whenGN)
 	for i := range w.halves {
 		h := &w.halves[i]
@@ -289,6 +289,9 @@ func (w *Workspace) mergeWhen(sl *slot) {
 	}
 	g := int(sl.task % batchGroups)
 	w.whenN += sl.closed
+	if sl.closed == w.block {
+		w.whenBlocks++
+	}
 	if w.whenGN != nil {
 		w.whenGN[g] += sl.closed
 	}
@@ -455,6 +458,11 @@ func (w *Workspace) resolveLevel(h *half) {
 	}
 	p := 1 / h.oneIn
 	d := quantileZ * w.whenInflation(&h.sums) * math.Sqrt(n*p*(1-p))
+	if math.IsNaN(d) {
+		h.level = Estimate{X: x, StdErr: math.NaN()}
+		h.reason = "too few full blocks to estimate the level's error: lower BlockPeriods or run more periods"
+		return
+	}
 	hi, lo := int(math.Floor(float64(m)-d)), int(math.Ceil(float64(m)+d))
 	se := math.NaN()
 	if lo <= len(order) && k.key[order[lo-1]] > k.floor {
@@ -479,8 +487,8 @@ func (h *half) atLevel(order []int32, lo, hi int) {
 }
 
 // whenInflation is the ratio of the batch-means error of the share of
-// periods in s to its binomial error: 1 without delays, NaN where the
-// groups cannot measure it.
+// periods in s to its binomial error: 1 without delays, NaN below
+// minBlocks full blocks or where the groups cannot measure it.
 func (w *Workspace) whenInflation(s *condSums) float64 {
 	if s.gn == nil {
 		return 1
@@ -489,6 +497,9 @@ func (w *Workspace) whenInflation(s *condSums) float64 {
 	p := s.n / n
 	if p == 0 || p == 1 {
 		return 1
+	}
+	if w.whenBlocks < minBlocks {
+		return math.NaN()
 	}
 	batch := ratioErr(w.whenGN, func(g int) float64 { return s.gn[g] }, func(g int) float64 { return float64(w.whenGN[g]) })
 	return batch / math.Sqrt(p*(1-p)/n)

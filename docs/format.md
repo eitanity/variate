@@ -954,7 +954,7 @@ flag wins.
 | `max_periods`, `max_steps` | hard caps on an adaptive run. |
 | `allow_unconverged` | run to the caps when the plan exceeds them, instead of refusing. |
 | `transform` | also compute the exact distribution by FFT at compile, where the model allows it; `transform_grid`, `transform_tol`, `transform_work` and `transform_bytes` set its largest grid, tolerance, work budget and the memory a pass may allocate (in the browser, unless set, a tolerance of 0.01 and 640 MB). The tolerance is met at a point when either P(T ≥ x) or the quantiles there are bracketed within it, relatively. |
-| `block_periods` | periods per task; the default is 4096, or a thirty-second of `periods` in a fixed run. |
+| `block_periods` | periods per task; the default is 4096, or a thirty-second of `periods`, or of `max_periods` in an adaptive run, where that is less. |
 | `batch`, `burn_in`, `max_memory`, `round_scratch`, `record_buffer` | sizing of the run's buffers; the defaults suit nearly every model. |
 | `hist_res` | the relative width of the histogram bins the quantiles come from (default 0.001). |
 | `series` | keep every period's totals for output. |
