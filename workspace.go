@@ -542,7 +542,7 @@ func (w *Workspace) allocQueues(res float64) {
 		if !(scale > 0) || math.IsInf(scale, 1) {
 			scale = 1
 		}
-		r.Queues[c] = QueueResult{wait: newItemAccum(scale, res), stay: newItemAccum(scale, res)}
+		r.Queues[c] = QueueResult{wait: newItemAccum(scale, res, w.started), stay: newItemAccum(scale, res, w.started)}
 	}
 }
 

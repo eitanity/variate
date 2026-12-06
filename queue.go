@@ -404,10 +404,14 @@ type itemAccum struct {
 	Groups   []*stats.LogHist
 	GroupN   []int64
 	GroupSum []stats.Neumaier
+	Blocks   int64 // the full blocks merged
+	// Repeats: a started run's tasks are independent repeats, so its
+	// errors need no floor of full blocks.
+	Repeats bool
 }
 
-func newItemAccum(mean, res float64) itemAccum {
-	a := itemAccum{Hist: stats.NewLogHist(mean, res), GroupN: make([]int64, batchGroups), GroupSum: make([]stats.Neumaier, batchGroups)}
+func newItemAccum(mean, res float64, repeats bool) itemAccum {
+	a := itemAccum{Hist: stats.NewLogHist(mean, res), GroupN: make([]int64, batchGroups), GroupSum: make([]stats.Neumaier, batchGroups), Repeats: repeats}
 	a.Groups = make([]*stats.LogHist, batchGroups)
 	a.Groups[0] = stats.NewCoarse(a.Hist, groupRes)
 	for g := 1; g < batchGroups; g++ {
@@ -424,10 +428,15 @@ func (a *itemAccum) reset() {
 	}
 	clear(a.GroupN)
 	clear(a.GroupSum)
+	a.Blocks = 0
 }
 
-// merge adds a task's histograms and its sum, which its row columns hold.
-func (a *itemAccum) merge(task int64, h, coarse *stats.LogHist, sum float64) {
+// merge adds a task's histograms and its sum, which its row columns
+// hold; full is whether the task filled its block.
+func (a *itemAccum) merge(task int64, full bool, h, coarse *stats.LogHist, sum float64) {
+	if full {
+		a.Blocks++
+	}
 	g := task % batchGroups
 	a.Hist.Merge(h)
 	a.Groups[g].Merge(coarse)
@@ -456,7 +465,9 @@ func (a *itemAccum) stat() ItemStat {
 		return s
 	}
 	s.Mean = a.Sum.Value() / float64(a.N)
-	s.StdErr = groupErr(a.GroupN, func(g int) float64 { return a.GroupSum[g].Value() })
+	if a.Repeats || a.Blocks >= minBlocks {
+		s.StdErr = groupErr(a.GroupN, func(g int) float64 { return a.GroupSum[g].Value() })
+	}
 	var q [5]float64
 	for i, p := range QuantileLevels() {
 		var c, ci bool
@@ -472,8 +483,12 @@ func (a *itemAccum) stat() ItemStat {
 
 // inflation is the ratio of the groups' standard error of the share of
 // rounds at or above x to its binomial one: rounds of one task share its
-// line, so they are not independent.
+// line, so they are not independent. In a steady-state run it is NaN
+// below minBlocks full blocks.
 func (a *itemAccum) inflation(x float64) float64 {
+	if !a.Repeats && a.Blocks < minBlocks {
+		return math.NaN()
+	}
 	var n, c int64
 	for g, h := range a.Groups {
 		n += a.GroupN[g]

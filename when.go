@@ -575,7 +575,7 @@ func (w *Workspace) whenStat(c *cwhen) WhenStat {
 	from := &w.halves[c.from]
 	st := WhenStat{When: c.When, N: w.whenN, Lower: from.level}
 	st.Reason = from.reason
-	b := band{n: float64(w.whenN), runs: w.whenGN, ga: from.adjust()}
+	b := band{n: float64(w.whenN), runs: w.whenGN, blocks: w.whenBlocks, ga: from.adjust()}
 	if c.to >= 0 {
 		h := &w.halves[c.to]
 		st.Upper = h.level
@@ -643,6 +643,7 @@ type band struct {
 	ga, gb []float64
 	n      float64
 	runs   []int64
+	blocks int64 // the full blocks in runs
 }
 
 // ratio is column j's mean over the band, or with share its share of
@@ -679,11 +680,20 @@ func (b *band) ratio(j int, share bool) (r, se float64) {
 			}
 			return v
 		}
-		return r, ratioErr(b.runs, y, b.periods) * b.n / math.Abs(d)
+		return r, b.groupsErr(y) * b.n / math.Abs(d)
 	}
 	sumY2 := s.s2[j] - 2*sigma*s.xt[j] + sigma*sigma*s.s2[0] - 2*c*(s.s1[j]-sigma*s.s1[0]) + c*c*s.n + nb*(kb-ka)*(kb-ka)
 	sumY := s.s1[j] - sigma*s.s1[0] - c*s.n + nb*(kb-ka)
 	return r, math.Sqrt(math.Max(0, sumY2-sumY*sumY/b.n)) / math.Abs(d)
+}
+
+// groupsErr is the batch groups' error of Σy over the periods, NaN
+// below minBlocks full blocks.
+func (b *band) groupsErr(y func(g int) float64) float64 {
+	if b.blocks < minBlocks {
+		return math.NaN()
+	}
+	return ratioErr(b.runs, y, b.periods)
 }
 
 // chance is the share of periods in the band and its error, with Y =
@@ -711,7 +721,7 @@ func (b *band) chance() (p, se float64) {
 			}
 			return v
 		}
-		return p, ratioErr(b.runs, y, b.periods)
+		return p, b.groupsErr(y)
 	}
 	sumY2 := s.n*(1-ka)*(1-ka) + nb*(kb-ka)*(kb-ka)
 	sumY := s.n*(1-ka) + nb*(kb-ka)
