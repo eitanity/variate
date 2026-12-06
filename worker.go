@@ -114,9 +114,9 @@ func (s *sched) canClose() bool {
 	return s.active && !s.stop && s.slotIn(slotHanded) >= 0
 }
 
-// canHand: the next task to hand has been simulated.
+// canHand: the next task to hand is in the run and has been simulated.
 func (s *sched) canHand() bool {
-	return s.active && !s.stop && !s.done && s.slotOf(s.handNext, slotSimulated) >= 0
+	return s.active && !s.stop && !s.done && s.handNext < s.tasks && s.slotOf(s.handNext, slotSimulated) >= 0
 }
 
 // canFinalise: the next task's slot is done, or the run is stopped with
@@ -300,6 +300,12 @@ func (w *Workspace) handNextSlot() {
 		s.slotState[i] = slotDone // a burn-in task has no rows to close
 	}
 	s.handNext++
+	w.handSteps += sl.steps
+	if w.adaptive && w.handSteps >= w.m.crit.maxSteps {
+		// The step cap: the run ends with this task, so no later one is
+		// handed, closed into the batch's histograms or folded.
+		s.tasks = min(s.tasks, max(s.handNext, 1))
+	}
 	if err != nil && s.err == nil {
 		s.err = err
 		s.stop = true

@@ -71,7 +71,8 @@ type Workspace struct {
 	anyOneIn      bool
 	whenN         int64
 	whenGN        []int64
-	whenBlocks    int64 // the full blocks in whenN
+	whenBlocks    int64  // the full blocks in whenN
+	handSteps     uint64 // the steps of the tasks handed their bookings so far
 	whenPartsTmpl []WhenPart
 	whenScratch   condSums
 	lastUnmet     string
@@ -694,6 +695,7 @@ func (w *Workspace) Run(ctx context.Context, seed uint64) (*Result, error) {
 	w.resetResult(seed)
 	w.adaptive = w.cfg.Periods == 0 && w.cfg.Repeats == 0
 	w.seq = 0
+	w.handSteps = 0
 	w.stopped = false
 	w.start = w.clock.Now()
 	s.mu.Lock()

@@ -75,3 +75,46 @@ func TestWhenFewBlocks(t *testing.T) {
 		t.Errorf("block %d: level %v ± %v, want 215422.976 ± 5038.485", block, ws.Lower.X, ws.Lower.StdErr)
 	}
 }
+
+// TestAdaptiveStepCap: an adaptive run stops at its step cap with the
+// task that reaches it, handing no later task its bookings, where it ran
+// on to the end of its batch: the settlement at a cap of 100,000 steps
+// ran 2.1 million. It passes the cap by under a task, 1.025 times it and
+// 1.064 times on the bow-tie, and the same at 1 and 8 workers.
+func TestAdaptiveStepCap(t *testing.T) {
+	for _, ex := range []string{"settlement", "bowtie"} {
+		for _, maxS := range []uint64{100_000, 1_000_000} {
+			var steps [2]uint64
+			for i, workers := range []int{1, 8} {
+				m, err := config.Load("../../examples/" + ex + ".yaml")
+				if err != nil {
+					t.Fatal(err)
+				}
+				cfg := m.Config
+				cfg.Periods, cfg.Repeats, cfg.MaxPeriods = 0, 0, 0
+				cfg.Workers, cfg.Seed, cfg.AllowUnconverged, cfg.MaxSteps = workers, 1, true, maxS
+				c, _, err := m.Graph.Compile(cfg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				w, err := c.NewWorkspace(cfg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				r, err := w.Run(t.Context(), 1)
+				w.Close()
+				if err != nil {
+					t.Fatal(err)
+				}
+				steps[i] = r.Steps
+				if r.Steps > maxS+maxS/10 || r.Binding == "cap" && r.Steps < maxS {
+					t.Errorf("%s, %d workers, MaxSteps %d: %d steps, %s", ex, workers, maxS, r.Steps, r.Binding)
+				}
+				t.Logf("%s, %d workers, MaxSteps %d: %d steps (%.3fx), %d periods, %s", ex, workers, maxS, r.Steps, float64(r.Steps)/float64(maxS), r.Periods, r.Binding)
+			}
+			if steps[0] != steps[1] {
+				t.Errorf("%s, MaxSteps %d: %d steps at 1 worker, %d at 8", ex, maxS, steps[0], steps[1])
+			}
+		}
+	}
+}
