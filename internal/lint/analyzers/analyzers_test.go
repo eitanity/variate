@@ -28,3 +28,9 @@ func TestUnordered(t *testing.T) {
 func TestStmts(t *testing.T) {
 	analysistest.Run(t, analysistest.TestData(), analyzers.Stmts, mod+"/st", mod+"/config")
 }
+
+func TestEntryCallbacks(t *testing.T) {
+	t.Setenv("GOOS", "js") // the test data imports syscall/js
+	t.Setenv("GOARCH", "wasm")
+	analysistest.Run(t, analysistest.TestData(), analyzers.EntryCallbacks, mod+"/cmd/ec", mod+"/cmd/nojs")
+}
