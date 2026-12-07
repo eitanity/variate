@@ -98,7 +98,7 @@ func (m *Compiled) NewWorkspace(cfg Config) (*Workspace, error) {
 	if err := checkRunConfig(m, cfg); err != nil {
 		return nil, err
 	}
-	w := &Workspace{m: m, cfg: cfg, l: newLayout(m), delays: (m.hasDelays || m.renewal) && !m.Started(), started: m.Started()}
+	w := &Workspace{m: m, cfg: cfg, l: newLayout(m), delays: (m.hasDelays || m.renewal) && !m.Started(), started: m.Started(), adaptive: cfg.Periods == 0 && cfg.Repeats == 0}
 	w.rows = m.Plan()
 	w.labels = make([]string, len(w.rows))
 	for i, r := range w.rows {
@@ -693,7 +693,6 @@ func (w *Workspace) Run(ctx context.Context, seed uint64) (*Result, error) {
 	s.busy = true
 	s.mu.Unlock()
 	w.resetResult(seed)
-	w.adaptive = w.cfg.Periods == 0 && w.cfg.Repeats == 0
 	w.seq = 0
 	w.handSteps = 0
 	w.stopped = false

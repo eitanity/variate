@@ -213,7 +213,9 @@ func (w *Workspace) allocWhen() {
 }
 
 // sizeWhen shares the memory MaxMemory leaves once the workspace is
-// planned among the return-period half-lines' rows.
+// planned among the return-period half-lines' rows, and allocates each
+// one's rows at the least of its share and what the run's rows can ask
+// of it, so a run only writes them.
 func (w *Workspace) sizeWhen(limit int64) {
 	n := int64(0)
 	for i := range w.halves {
@@ -225,8 +227,13 @@ func (w *Workspace) sizeWhen(limit int64) {
 		return
 	}
 	per := max(limit-w.footprint, 0) / n / (8*int64(w.l.layerAt) + 24)
+	_, rows := w.runLength()
 	for i := range w.halves {
-		w.halves[i].heap.max = int(min(per, math.MaxInt32))
+		h := &w.halves[i]
+		if h.oneIn > 0 {
+			need := math.Ceil(2*float64(rows)/h.oneIn) + whenSpare
+			h.heap.alloc(int(min(float64(per), need, math.MaxInt32)))
+		}
 	}
 }
 
@@ -344,6 +351,14 @@ type rowHeap struct {
 	order   []int32 // scratch: the store places by value, descending
 }
 
+// alloc gives the heap room for n rows.
+func (h *rowHeap) alloc(n int) {
+	h.max = n
+	h.idx, h.order = make([]int32, 0, n), make([]int32, 0, n)
+	h.key, h.task = make([]float64, 0, n), make([]int64, 0, n)
+	h.rows = make([]float64, 0, n*h.cw)
+}
+
 func (h *rowHeap) reset() {
 	h.idx, h.key, h.task, h.rows = h.idx[:0], h.key[:0], h.task[:0], h.rows[:0]
 	h.floor = math.Inf(-1)
@@ -352,12 +367,12 @@ func (h *rowHeap) reset() {
 // offer keeps the row if fewer than target rows are kept, or if it is
 // above the least kept, which it then replaces.
 func (h *rowHeap) offer(q float64, task int64, row []float64, target int) {
-	if len(h.idx) < min(target, h.max) {
-		h.idx = append(h.idx, int32(len(h.key))) //nolint:gosec // at most max, an int32
-		h.key = append(h.key, q)
-		h.task = append(h.task, task)
-		h.rows = append(h.rows, row...)
-		h.up(len(h.idx) - 1)
+	if n := len(h.idx); n < min(target, h.max) {
+		h.idx, h.key, h.task = h.idx[:n+1], h.key[:n+1], h.task[:n+1]
+		h.rows = h.rows[:(n+1)*h.cw]
+		h.idx[n], h.key[n], h.task[n] = int32(n), q, task //nolint:gosec // n is under max, an int32
+		copy(h.rows[n*h.cw:], row)
+		h.up(n)
 		return
 	}
 	if len(h.idx) == 0 || q <= h.key[h.idx[0]] {
@@ -406,7 +421,8 @@ func (h *rowHeap) down(i int) {
 
 // sorted orders the kept rows by value, largest first.
 func (h *rowHeap) sorted() []int32 {
-	h.order = append(h.order[:0], h.idx...)
+	h.order = h.order[:len(h.idx)]
+	copy(h.order, h.idx)
 	slices.SortFunc(h.order, func(a, b int32) int {
 		switch ka, kb := h.key[a], h.key[b]; {
 		case ka > kb:
