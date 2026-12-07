@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math"
 	"slices"
+	"sort"
 	"strconv"
 )
 
@@ -423,17 +424,16 @@ func (h *rowHeap) down(i int) {
 func (h *rowHeap) sorted() []int32 {
 	h.order = h.order[:len(h.idx)]
 	copy(h.order, h.idx)
-	slices.SortFunc(h.order, func(a, b int32) int {
-		switch ka, kb := h.key[a], h.key[b]; {
-		case ka > kb:
-			return -1
-		case ka < kb:
-			return 1
-		}
-		return 0
-	})
+	sort.Sort((*rowOrder)(h))
 	return h.order
 }
+
+// rowOrder sorts a heap's store places in order by value, largest first.
+type rowOrder rowHeap
+
+func (o *rowOrder) Len() int           { return len(o.order) }
+func (o *rowOrder) Less(i, j int) bool { return o.key[o.order[i]] > o.key[o.order[j]] }
+func (o *rowOrder) Swap(i, j int)      { o.order[i], o.order[j] = o.order[j], o.order[i] }
 
 // Estimate is a level with its standard error: 0 for a value given, and
 // for a return period's level from the order statistics about it.
