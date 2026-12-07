@@ -46,7 +46,7 @@ func (a *Accum) StdErr(delays bool) float64 {
 		return math.NaN()
 	}
 	if a.GroupSum != nil {
-		return groupErr(a.GroupN, func(g int) float64 { return a.GroupSum[g].Value() })
+		return groupErr(a.GroupN, groupSums(a.GroupSum))
 	}
 	return a.Block.StdErr()
 }
@@ -55,13 +55,13 @@ func (a *Accum) StdErr(delays bool) float64 {
 // groups, group g holding x(g) over n[g] periods, by the delta method:
 // with G groups in use, the square root of G/(G−1) · Σ (n_g/N)² (x_g/n_g −
 // x/N)². It is NaN with fewer than two groups in use.
-func groupErr(n []int64, x func(g int) float64) float64 {
+func groupErr[V groupValues](n []int64, x V) float64 {
 	var total int64
 	var sum, used float64
 	for g, ng := range n {
 		if ng > 0 {
 			total += ng
-			sum += x(g)
+			sum += x.at(g)
 			used++
 		}
 	}
@@ -73,12 +73,28 @@ func groupErr(n []int64, x func(g int) float64) float64 {
 	for g, ng := range n {
 		if ng > 0 {
 			wgt := float64(ng) / float64(total)
-			d := x(g)/float64(ng) - mean
+			d := x.at(g)/float64(ng) - mean
 			ss += wgt * wgt * d * d
 		}
 	}
 	return math.Sqrt(ss * used / (used - 1))
 }
+
+// groupValues gives group g's value by index.
+type groupValues interface{ at(g int) float64 }
+
+// groupSums is each group's sum.
+type groupSums []stats.Neumaier
+
+func (s groupSums) at(g int) float64 { return s[g].Value() }
+
+// groupAbove is each group's count of periods at or above x.
+type groupAbove struct {
+	hists []*stats.LogHist
+	x     float64
+}
+
+func (a groupAbove) at(g int) float64 { return float64(a.hists[g].AtOrAbove(a.x)) }
 
 // ratioErr is groupErr for a ratio of two sums: the standard error of
 // Σnum/Σden over the independent groups that ran periods, runs[g] > 0, by the delta method:
@@ -141,7 +157,7 @@ func (a *Accum) Inflation(x float64) float64 {
 		return 1
 	}
 	p := float64(c) / float64(n)
-	batch := groupErr(a.GroupN, func(g int) float64 { return float64(a.Groups[g].AtOrAbove(x)) })
+	batch := groupErr(a.GroupN, groupAbove{a.Groups, x})
 	return batch / math.Sqrt(p*(1-p)/float64(n))
 }
 

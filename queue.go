@@ -466,7 +466,7 @@ func (a *itemAccum) stat() ItemStat {
 	}
 	s.Mean = a.Sum.Value() / float64(a.N)
 	if a.Repeats || a.Blocks >= minBlocks {
-		s.StdErr = groupErr(a.GroupN, func(g int) float64 { return a.GroupSum[g].Value() })
+		s.StdErr = groupErr(a.GroupN, groupSums(a.GroupSum))
 	}
 	var q [5]float64
 	for i, p := range QuantileLevels() {
@@ -498,7 +498,7 @@ func (a *itemAccum) inflation(x float64) float64 {
 		return 1
 	}
 	p := float64(c) / float64(n)
-	batch := groupErr(a.GroupN, func(g int) float64 { return float64(a.Groups[g].AtOrAbove(x)) })
+	batch := groupErr(a.GroupN, groupAbove{a.Groups, x})
 	return batch / math.Sqrt(p*(1-p)/float64(n))
 }
 
