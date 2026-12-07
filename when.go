@@ -643,7 +643,7 @@ type band struct {
 	ga, gb []float64
 	n      float64
 	runs   []int64
-	blocks int64 // the full blocks in runs
+	blocks uint64 // the full blocks in runs
 }
 
 // ratio is column j's mean over the band, or with share its share of

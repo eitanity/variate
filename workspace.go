@@ -71,7 +71,7 @@ type Workspace struct {
 	anyOneIn      bool
 	whenN         int64
 	whenGN        []int64
-	whenBlocks    int64  // the full blocks in whenN
+	whenBlocks    uint64 // the full blocks in whenN
 	handSteps     uint64 // the steps of the tasks handed their bookings so far
 	whenPartsTmpl []WhenPart
 	whenScratch   condSums

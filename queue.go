@@ -404,7 +404,7 @@ type itemAccum struct {
 	Groups   []*stats.LogHist
 	GroupN   []int64
 	GroupSum []stats.Neumaier
-	Blocks   int64 // the full blocks merged
+	Blocks   uint64 // the full blocks merged
 	// Repeats: a started run's tasks are independent repeats, so its
 	// errors need no floor of full blocks.
 	Repeats bool
