@@ -532,9 +532,10 @@ func (rep *Report) boundsAt(x float64) (lo, hi float64) { return BoundsAt(rep.Tr
 // that point, and a total that rounds down to at least that point is
 // at least x. Below the first point the upper bound is then the
 // probability of a non-empty period, not one; a negative x reads as 0,
-// an infinite one as the last point, and a NaN one gives NaN bounds.
+// an infinite one as the last point, and a NaN one, or a bracket with no
+// lattice points or whose H is not positive and finite, gives NaN bounds.
 func BoundsAt(b variate.Bounds, x float64) (lo, hi float64) {
-	if math.IsNaN(x) {
+	if math.IsNaN(x) || len(b.Lower) == 0 || !(b.H > 0) || math.IsInf(b.H, 1) {
 		return math.NaN(), math.NaN()
 	}
 	k := int(min(math.Ceil(max(x, 0)/b.H), float64(len(b.Lower)-1)))

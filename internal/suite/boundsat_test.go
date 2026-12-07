@@ -41,4 +41,25 @@ func TestBoundsAtOutside(t *testing.T) {
 	}
 }
 
+// TestBoundsAtDegenerate: a bracket with no lattice points, or whose
+// width is not positive and finite, gives NaN bounds from both readers,
+// where the empty one indexed -1 and the zero-width one converted 0/0
+// to an int and panicked.
+func TestBoundsAtDegenerate(t *testing.T) {
+	two := []float64{1, 0.5}
+	y := variate.Layer{Limit: 1, Share: 1}
+	for _, b := range []variate.Bounds{
+		{}, {H: 0, Lower: two, Upper: two}, {H: -1, Lower: two, Upper: two},
+		{H: math.NaN(), Lower: two, Upper: two}, {H: math.Inf(1), Lower: two, Upper: two},
+	} {
+		for _, x := range []float64{0, 1} {
+			lo, hi := report.BoundsAt(b, x)
+			llo, lhi := variate.LayerBoundsAt(b, y, x)
+			if !math.IsNaN(lo) || !math.IsNaN(hi) || !math.IsNaN(llo) || !math.IsNaN(lhi) {
+				t.Errorf("H %v, %d points, x %v: BoundsAt [%v, %v], LayerBoundsAt [%v, %v]", b.H, len(b.Lower), x, lo, hi, llo, lhi)
+			}
+		}
+	}
+}
+
 func same(a, b float64) bool { return a == b || math.IsNaN(a) && math.IsNaN(b) }
